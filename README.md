@@ -1,5 +1,9 @@
 # prajwal-sm.github.io
 
+**Open it: https://prajwal-sm.github.io**
+
+[![The opening screen](preview.png)](https://prajwal-sm.github.io)
+
 Scroll, and a small robot drives you through my work.
 
 - `index.html`: all texts, and the styles

@@ -62,13 +62,14 @@
   try { renderer = new T.WebGLRenderer({ canvas: document.getElementById('world'), antialias: false, powerPreference: 'high-performance' }); }
   catch { document.body.classList.add('plain'); nav.hidden = true; return; }
   renderer.autoClear = false;
-  const studio = makeStudio(T, renderer), { soft, turned, disc, skin, crease, paint, lacquer, picture, M } = studio;
+  const lite = matchMedia('(pointer: coarse)').matches;  // phones and tablets: a sharp picture instead of extra effects
+  const studio = makeStudio(T, renderer, lite), { soft, turned, disc, skin, crease, paint, lacquer, picture, M } = studio;
   const scene = new T.Scene(), sky = new T.Color(STOPS[0].sky), accent = new T.Color(STOPS[0].accent);
   studio.lamps(scene);
   const camera = new T.PerspectiveCamera(26, 1, 6, 260);
   const bounce = new T.HemisphereLight(0xffffff, 0xffffff, .42); scene.add(bounce);
   const sun = new T.DirectionalLight(0xfff1e0, 2.25);
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0003; sun.shadow.normalBias = .03;
+  sun.castShadow = true; sun.shadow.mapSize.setScalar(lite ? 1536 : 2048); sun.shadow.bias = -.0003; sun.shadow.normalBias = .03;
   Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 80 });
   scene.add(sun, sun.target);
   const ground = new T.Mesh(new T.PlaneGeometry(700, 300), new T.ShadowMaterial({ color: 0x101a3a, opacity: .42 }));
@@ -209,7 +210,7 @@
     }
     const walls = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1).translate(0, .5, 0), paint(STOPS[1].accent, { roughness: .5 }), blocks.length);
     walls.castShadow = walls.receiveShadow = true; walls.frustumCulled = false; p.add(walls);
-    const Z = 5, small = document.createElement('canvas'), c = document.createElement('canvas'); small.width = w; small.height = h; c.width = w * Z; c.height = h * Z;
+    const Z = lite ? 3 : 5, small = document.createElement('canvas'), c = document.createElement('canvas'); small.width = w; small.height = h; c.width = w * Z; c.height = h * Z;
     const dots = small.getContext('2d'), ctx = c.getContext('2d'), image = dots.createImageData(w, h), texture = new T.CanvasTexture(c); texture.anisotropy = 8;
     texture.colorSpace = T.SRGBColorSpace;
     const floorMap = add(p, new T.PlaneGeometry(12.6, 12.6), new T.MeshStandardMaterial({ map: texture, transparent: true, roughness: .8 }), 0, .315, 0);
@@ -230,7 +231,7 @@
       walls.instanceMatrix.needsUpdate = true;
       for (let k = 0; k < seen.length; k++) { const known = seen[k] <= limit; image.data[k * 4] = 205; image.data[k * 4 + 1] = 226; image.data[k * 4 + 2] = 250; image.data[k * 4 + 3] = known ? 255 : 0; }
       dots.putImageData(image, 0, 0); ctx.clearRect(0, 0, c.width, c.height); ctx.imageSmoothingEnabled = true; ctx.drawImage(small, 0, 0, c.width, c.height);
-      ctx.strokeStyle = '#ff4d5e'; ctx.lineWidth = 7; ctx.lineJoin = ctx.lineCap = 'round'; ctx.beginPath(); for (const [x, y] of path.slice(0, i + 1)) ctx.lineTo(x * Z, y * Z); ctx.stroke(); texture.needsUpdate = true;
+      ctx.strokeStyle = '#ff4d5e'; ctx.lineWidth = Z * 1.4; ctx.lineJoin = ctx.lineCap = 'round'; ctx.beginPath(); for (const [x, y] of path.slice(0, i + 1)) ctx.lineTo(x * Z, y * Z); ctx.stroke(); texture.needsUpdate = true;
     };
   }
 
@@ -504,7 +505,7 @@
 
   // ------------------------------------------------------------------- camera
   const view = { x: 0, y: 0, z: 0, dist: 60, turn: 0, ox: 0, oy: 0 };
-  let W = 1, H = 1, tall = false, sharp = 2;
+  let W = 1, H = 1, tall = false, sharp = lite ? 2.5 : 2;
   const shot = (i, out) => {
     const s = STOPS[i], hero = i === 0, tan = Math.tan(camera.fov * PI / 360), a = W / H;
     const fx = tall ? .96 : hero ? .94 : .56, fy = tall ? hero ? .6 : .42 : hero ? .66 : .82;
@@ -559,14 +560,18 @@
 
   // --------------------------------------------------------------------- loop
   const draw = () => { aim(); studio.draw(scene, camera, ground); };
-  let last = performance.now(), paused = false, slow = 0;
+  let last = performance.now(), paused = false, slow = 0, warm = 0;
   const frame = now => {
     requestAnimationFrame(frame);
     if (paused) return;
     const gone = now - last, dt = clamp(gone / 1000, 0, .05); last = now;
-    // On a slow device: first fewer pixels, then no reflections
-    if (gone < 400) slow = clamp(slow + (gone > 26 ? 1 : -1.5), 0, 45);
-    if (slow >= 45) { slow = 0; const now = min(devicePixelRatio || 1, sharp); if (now > 1.3) { sharp = now * .75; size(true); } else if (studio.fancy) studio.fancy = false; else if (now > .8) { sharp = now * .8; size(true); } }
+    // On a slow device: first no reflections, then a little less sharp, but never blurry.
+    // 30 frames a second is fine: phones do that to save battery. The first seconds don't count.
+    if (gone < 400) { warm += gone; if (warm > 3000) slow = clamp(slow + (gone > 42 ? 1 : -1), 0, 50); }
+    if (slow >= 50) {
+      slow = 0; const real = devicePixelRatio || 1, now = min(real, sharp), least = min(real, 1.75);
+      if (studio.fancy) studio.fancy = false; else if (now > least) { sharp = max(least, now * .85); size(true); }
+    }
     page(); step(dt); draw();
   };
   page(); requestAnimationFrame(frame);

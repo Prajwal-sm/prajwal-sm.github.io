@@ -1,5 +1,5 @@
 // The photo studio: shapes with soft edges, materials, light, and the final picture.
-window.makeStudio = (T, renderer) => {
+window.makeStudio = (T, renderer, lite) => {
   'use strict';
   const { sin, cos, min, max, abs, PI, sign, pow, hypot } = Math;
 
@@ -58,7 +58,7 @@ window.makeStudio = (T, renderer) => {
 
   // -------------------------------------------------------------- materials
   const paint = (color, more) => new T.MeshStandardMaterial({ color, roughness: .48, ...more });
-  const lacquer = (color, more) => new T.MeshPhysicalMaterial({ color, roughness: .42, clearcoat: 1, clearcoatRoughness: .1, ...more });
+  const lacquer = (color, more = {}) => lite ? new T.MeshStandardMaterial({ color, roughness: .27, ...(more.map && { map: more.map }), ...(more.metalness && { metalness: more.metalness }), ...(more.envMapIntensity && { envMapIntensity: more.envMapIntensity }) }) : new T.MeshPhysicalMaterial({ color, roughness: .42, clearcoat: 1, clearcoatRoughness: .1, ...more });
   let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const picture = (w, h, draw, repeat) => {
     const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); draw(x, w, h);
@@ -89,12 +89,12 @@ window.makeStudio = (T, renderer) => {
       vec2 texel = 1. / shadowMapSize; vec3 dx = dFdx(shadowCoord.xyz), dy = dFdy(shadowCoord.xyz); float det = dx.x * dy.y - dx.y * dy.x;
       vec2 grad = abs(det) < 1e-12 ? vec2(0.) : vec2(dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z) / det; grad = clamp(grad, -.9, .9);
       float turn = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), found = 0., depth = 0.;
-      for (int i = 0; i < 9; i++) { float f = float(i), an = f * 2.4 + turn; vec2 o = vec2(cos(an), sin(an)) * sqrt((f + .5) / 9.) * 22. * texel;
+      for (int i = 0; i < ${lite ? 5 : 9}; i++) { float f = float(i), an = f * 2.4 + turn; vec2 o = vec2(cos(an), sin(an)) * sqrt((f + .5) / ${lite ? 5 : 9}.) * 22. * texel;
         float z = unpackRGBAToDepth(texture2D(shadowMap, shadowCoord.xy + o)); if (z < shadowCoord.z + dot(grad, o) - .0004) { found += 1.; depth += z; } }
       if (found < .5) shadow = 1.; else {
         float wide = clamp((shadowCoord.z - depth / found) * 260., 1.3, 24.); shadow = 0.;
-        for (int i = 0; i < 20; i++) { float f = float(i), an = f * 2.4 + turn; vec2 o = vec2(cos(an), sin(an)) * sqrt((f + .5) / 20.) * wide * texel; shadow += texture2DCompare(shadowMap, shadowCoord.xy + o, shadowCoord.z + dot(grad, o)); }
-        shadow /= 20.; }
+        for (int i = 0; i < ${lite ? 10 : 20}; i++) { float f = float(i), an = f * 2.4 + turn; vec2 o = vec2(cos(an), sin(an)) * sqrt((f + .5) / ${lite ? 10 : 20}.) * wide * texel; shadow += texture2DCompare(shadowMap, shadowCoord.xy + o, shadowCoord.z + dot(grad, o)); }
+        shadow /= ${lite ? 10 : 20}.; }
     ` + chunk.slice(b);
   }
   const lamps = scene => {
@@ -137,7 +137,7 @@ window.makeStudio = (T, renderer) => {
       c=mix(c*12.92,1.055*pow(max(c,0.),vec3(1./2.4))-.055,step(.0031308,c));
       gl_FragColor=vec4(c+(fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))-.5)/200.,1.); }` });
   const look = new T.MeshNormalMaterial(), twin = new T.PerspectiveCamera(), clear = new T.Color(0), m = new T.Matrix4();
-  let fancy = true;
+  let fancy = !lite; if (lite) F.shine.value = S.deep.value = 0;
   const pass = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(flat, eye); };
   return {
     soft, turned, disc, skin, crease, paint, lacquer, picture, M, lamps, floor, sky: F.sky.value, focus: F.focus.value,
